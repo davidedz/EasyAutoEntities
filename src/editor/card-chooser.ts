@@ -1,0 +1,109 @@
+import { LitElement, css, html, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import { CARD_TYPE } from "../config";
+import { hasCardElementEditor } from "../ha";
+import { t } from "../localize";
+import type { CardConfig, Hass } from "../types";
+import { field, select, sharedStyles } from "./shared";
+
+const ENTITY_CARDS = ["tile", "button", "entity", "light", "thermostat", "humidifier", "gauge", "sensor", "media-control", "weather-forecast", "picture-entity", "alarm-panel", "history-graph"];
+const LIST_CARDS = ["entities", "glance", "history-graph", "statistics-graph", "logbook", "map", "calendar"];
+const FREE_CARDS = ["markdown", "button", "heading", "picture"];
+
+/** Picks a card type and edits its options. Emits `eec-card` with the card, or undefined for none. */
+@customElement("eec-card-chooser")
+export class CardChooser extends LitElement {
+  @property({ attribute: false }) public hass!: Hass;
+  @property({ attribute: false }) public lovelace?: unknown;
+  @property({ attribute: false }) public card?: CardConfig;
+  @property() public kind: "entity" | "list" | "free" = "entity";
+  /** Parameter filled by this card, hidden from the options being edited. */
+  @property() public param = "entity";
+  /** What to put in the parameter so that the options can be edited with a real example. */
+  @property({ attribute: false }) public sample?: unknown;
+  @property() public label = "";
+  @property() public placeholder = "";
+
+  @state() private _open = false;
+
+  private _emit(card?: CardConfig): void {
+    this.dispatchEvent(new CustomEvent("eec-card", { detail: card }));
+  }
+
+  private _options(): [string, string][] {
+    const builtIn = { entity: ENTITY_CARDS, list: LIST_CARDS, free: FREE_CARDS }[this.kind];
+    const custom = (window.customCards ?? [])
+      .filter((c) => c.type !== CARD_TYPE)
+      .map((c): [string, string] => [`custom:${c.type}`, c.name || c.type]);
+    const options: [string, string][] = [
+      ["", this.placeholder],
+      ...builtIn.map((type): [string, string] => [
+        type,
+        this.hass.localize(`ui.panel.lovelace.editor.card.${type}.name`) || type,
+      ]),
+      ...custom.sort((a, b) => a[1].localeCompare(b[1])),
+    ];
+    const current = this.card?.type;
+    if (current && !options.some(([type]) => type === current)) options.push([current, current]);
+    return options;
+  }
+
+  protected render() {
+    return html`
+      <div class="row">
+        <span class="grow">${this.label}</span>
+        ${select(this.card?.type ?? "", this._options(), this.label, (type) =>
+          this._emit(type ? { type } : undefined)
+        )}
+        ${this.card
+          ? html`<button class="text" aria-expanded=${this._open} @click=${() => (this._open = !this._open)}>
+              ${t(this.hass, this._open ? "card_chooser.close" : "card_chooser.options")}
+            </button>`
+          : nothing}
+      </div>
+      ${this.card && this._open ? html`<div class="box">${this._renderOptions(this.card)}</div>` : nothing}
+    `;
+  }
+
+  private _strip(card: CardConfig): CardConfig {
+    const { [this.param]: _filled, ...rest } = card;
+    return rest as CardConfig;
+  }
+
+  private _renderOptions(card: CardConfig) {
+    if (!hasCardElementEditor() || !this.lovelace) {
+      return field(this.hass, { object: {} }, card, t(this.hass, "card_chooser.yaml"), (value) => {
+        if (value?.type) this._emit(value);
+      });
+    }
+    const value = this.kind === "free" ? card : { ...card, [this.param]: this.sample };
+    return html`<hui-card-element-editor
+      .hass=${this.hass}
+      .lovelace=${this.lovelace}
+      .value=${value}
+      @config-changed=${(ev: CustomEvent) => {
+        ev.stopPropagation();
+        const next = ev.detail.config as CardConfig | undefined;
+        if (!next?.type || ev.detail.error) return;
+        const result = this.kind === "free" ? next : this._strip(next);
+        if (JSON.stringify(result) !== JSON.stringify(card)) this._emit(result);
+      }}
+      @GUImode-changed=${(ev: Event) => ev.stopPropagation()}
+    ></hui-card-element-editor>`;
+  }
+
+  static styles = [
+    sharedStyles,
+    css`
+      .row {
+        flex-wrap: wrap;
+      }
+      select {
+        max-width: 220px;
+      }
+      .box {
+        margin-top: 8px;
+      }
+    `,
+  ];
+}

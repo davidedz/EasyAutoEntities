@@ -1,0 +1,27 @@
+default_config:
+demo:
+
+input_boolean:
+  scrivania:
+    name: Presa scrivania
+  ventilatore:
+    name: Ventilatore studio
+
+template:
+  - sensor:
+      - name: Telecomando batteria
+        unique_id: eec_battery_low
+        state: "12"
+        unit_of_measurement: "%"
+        device_class: battery
+        attributes:
+          battery_level: 12
+          model: tradfri
+      - name: Sensore porta batteria
+        unique_id: eec_battery_ok
+        state: "88"
+        unit_of_measurement: "%"
+        device_class: battery
+        attributes:
+          battery_level: 88
+          model: aqara

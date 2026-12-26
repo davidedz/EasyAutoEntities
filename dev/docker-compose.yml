@@ -1,0 +1,15 @@
+# Two throwaway Home Assistant servers, reachable only from this computer.
+name: eec-dev
+services:
+  latest:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    ports: ["127.0.0.1:8123:8123"]
+    volumes:
+      - ./config/configuration.yaml:/config/configuration.yaml:ro
+      - ../dist:/config/www:ro
+  oldest:
+    image: ghcr.io/home-assistant/home-assistant:2026.6
+    ports: ["127.0.0.1:8124:8123"]
+    volumes:
+      - ./config/configuration.yaml:/config/configuration.yaml:ro
+      - ../dist:/config/www:ro
