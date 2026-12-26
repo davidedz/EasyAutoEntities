@@ -1,13 +1,15 @@
 name: HACS
-# HACS needs a published release to find the card, so this does not run on every push yet.
+# HACS needs a published release to find the card, so this runs after each one.
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   validate:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main

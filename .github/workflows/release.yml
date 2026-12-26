@@ -1,23 +1,28 @@
 name: Release
+# Push an annotated tag (v1.2.3): its message becomes the release notes.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 permissions:
   contents: write
 jobs:
-  attach:
+  publish:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+      # checkout stores the tag without its message
+      - run: git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: The tag must match the version in package.json
+        run: test "$TAG" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: gh release upload "$TAG" dist/easy-entities-card.js --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+      - run: gh release create "$TAG" dist/easy-entities-card.js --verify-tag --title "$TAG" --notes-from-tag
