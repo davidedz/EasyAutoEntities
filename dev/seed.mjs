@@ -19,16 +19,25 @@ const post = async (path, body, token) => {
   return res.json();
 };
 
-const { auth_code } = await post("/api/onboarding/users", {
-  ...USER, name: "Dev", client_id: CLIENT, language: "it",
-});
+const steps = await (await fetch(URL_ + "/api/onboarding")).json();
+const isNew = !steps.find((s) => s.step === "user").done;
+let code;
+if (isNew) {
+  const user = { ...USER, name: "Dev", client_id: CLIENT, language: "it" };
+  code = (await post("/api/onboarding/users", user)).auth_code;
+} else {
+  const flow = await post("/auth/login_flow", { client_id: CLIENT, handler: ["homeassistant", null], redirect_uri: CLIENT });
+  code = (await post(`/auth/login_flow/${flow.flow_id}`, { ...USER, client_id: CLIENT })).result;
+}
 const { access_token: token } = await post(
   "/auth/token",
-  new URLSearchParams({ client_id: CLIENT, grant_type: "authorization_code", code: auth_code })
+  new URLSearchParams({ client_id: CLIENT, grant_type: "authorization_code", code })
 );
-await post("/api/onboarding/core_config", {}, token);
-await post("/api/onboarding/analytics", {}, token);
-await post("/api/onboarding/integration", { client_id: CLIENT, redirect_uri: CLIENT }, token);
+if (isNew) {
+  await post("/api/onboarding/core_config", {}, token);
+  await post("/api/onboarding/analytics", {}, token);
+  await post("/api/onboarding/integration", { client_id: CLIENT, redirect_uri: CLIENT }, token);
+}
 
 const ws = new WebSocket(URL_.replace("http", "ws") + "/api/websocket");
 const waiting = new Map();
@@ -53,8 +62,12 @@ const call = (msg) =>
   });
 
 const floors = {};
+const oldFloors = await call({ type: "config/floor_registry/list" });
 for (const [name, level] of [["Piano terra", 0], ["Primo piano", 1]]) {
-  floors[name] = (await call({ type: "config/floor_registry/create", name, level })).floor_id;
+  const floor =
+    oldFloors.find((f) => f.name === name) ??
+    (await call({ type: "config/floor_registry/create", name, level }));
+  floors[name] = floor.floor_id;
 }
 const existing = await call({ type: "config/area_registry/list" });
 const areas = [];
@@ -73,9 +86,16 @@ for (const [name, floor, icon] of [
   );
   areas.push(area.area_id);
 }
-const label = await call({ type: "config/label_registry/create", name: "Notte", icon: "mdi:weather-night" });
+const label =
+  (await call({ type: "config/label_registry/list" })).find((l) => l.name === "Notte") ??
+  (await call({ type: "config/label_registry/create", name: "Notte", icon: "mdi:weather-night" }));
 
-const entities = await call({ type: "config/entity_registry/list" });
+let entities;
+do {
+  // The demo integration registers its entities a little after the server starts answering.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  entities = await call({ type: "config/entity_registry/list" });
+} while (!entities.some((e) => e.entity_id === "light.bed_light"));
 const useful = entities.filter((e) => /^(light|switch|fan|climate|cover|sensor|media_player|input_boolean)\./.test(e.entity_id));
 let i = 0;
 for (const { entity_id, device_id } of useful) {
@@ -92,12 +112,14 @@ for (const { entity_id, device_id } of useful) {
   i++;
 }
 
-await call({ type: "lovelace/resources/create", res_type: "module", url: "/local/easy-entities-card.js" });
+if (isNew) {
+  await call({ type: "lovelace/resources/create", res_type: "module", url: "/local/easy-entities-card.js" });
 await call({ type: "lovelace/dashboards/create", url_path: "prova-card", title: "Prova", mode: "storage", show_in_sidebar: true, require_admin: false });
 await call({
   type: "lovelace/config/save",
   url_path: "prova-card",
   config: { views: [{ title: "Prova", type: "sections", sections: [{ type: "grid", cards: [] }] }] },
 });
+}
 console.log(`${URL_}: ${useful.length} entities placed in ${areas.length} areas`);
 ws.close();

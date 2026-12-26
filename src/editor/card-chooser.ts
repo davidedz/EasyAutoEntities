@@ -77,7 +77,8 @@ export class CardChooser extends LitElement {
       });
     }
     const value = this.kind === "free" ? card : { ...card, [this.param]: this.sample };
-    return html`<hui-card-element-editor
+    return html`${this.kind === "free" ? nothing : html`<p>${t(this.hass, "card_chooser.sample")}</p>`}
+    <hui-card-element-editor
       .hass=${this.hass}
       .lovelace=${this.lovelace}
       .value=${value}

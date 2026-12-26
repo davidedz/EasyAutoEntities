@@ -112,6 +112,8 @@ export class FiltersTab extends EditorTab {
   }
 
   private _rule(rule: Rule, scope: EntityInfo[], save: (rule?: Rule) => void): TemplateResult {
+    // "Attribute is exists" does not read well: rules with their own comparison use "when".
+    const compares = rule.type === "attribute" || rule.type === "state" || rule.type === "last_changed";
     return html`
       <div class="rule">
         <div class="row">
@@ -124,8 +126,8 @@ export class FiltersTab extends EditorTab {
           ${select(
             rule.negate ? "not" : "is",
             [
-              ["is", this.t("filters.is")],
-              ["not", this.t("filters.is_not")],
+              ["is", this.t(compares ? "filters.when" : "filters.is")],
+              ["not", this.t(compares ? "filters.when_not" : "filters.is_not")],
             ],
             this.t("filters.negate"),
             (value) => save({ ...rule, negate: value === "not" || undefined } as Rule)
