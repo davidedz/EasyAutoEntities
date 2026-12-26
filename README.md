@@ -58,6 +58,11 @@ display:
   card: { type: tile }
   by_domain:
     climate: { type: thermostat }
+    light:                # any option of the card: taps, features...
+      type: tile
+      double_tap_action: { action: toggle }
+      features: [{ type: light-brightness }]
+  # row: { tap_action: { action: toggle } }   # list mode: options for every entity
 overrides:
   light.lamp: { name: Lamp, icon: mdi:floor-lamp, pinned: true }
 sort: { by: name }
@@ -68,6 +73,7 @@ Comparisons (`op`) for `state` and `attribute`: `eq`, `in`, `contains`, `matches
 
 Good to know:
 
+- *Configure*, next to the chosen card, opens its own Home Assistant editor: content, tap, hold and double-tap actions, features. Features depend on the entity type, so set them on the card for that type.
 - A negated comparison such as "when not equal to X" also matches entities without that attribute. Add an "exists" rule to the same group to leave them out.
 - Hidden, configuration and diagnostic entities are left out unless you turn them on.
 - The turn off button acts on the entities visible at that moment. It switches off lights, switches and fans unless you choose other types, and it never touches locks, alarms or covers.

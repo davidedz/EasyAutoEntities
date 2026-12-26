@@ -103,6 +103,8 @@ export interface EasyEntitiesConfig extends CardConfig {
     mode?: "each" | "list";
     card?: CardConfig;
     card_param?: string;
+    /** List mode: options given to every entity of the list, such as `tap_action`. */
+    row?: Record<string, unknown>;
     by_domain?: Record<string, CardConfig>;
     columns?: number;
   };
@@ -195,6 +197,7 @@ export function validateConfig(config: unknown): asserts config is EasyEntitiesC
   checkEnum("display.mode", c.display?.mode, ["each", "list"]);
   checkCard("display.card", c.display?.card);
   checkObject("display.by_domain", c.display?.by_domain);
+  checkObject("display.row", c.display?.row);
   for (const [domain, card] of Object.entries(c.display?.by_domain ?? {})) {
     checkCard(`display.by_domain.${domain}`, card);
   }

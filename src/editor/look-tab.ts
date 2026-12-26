@@ -1,15 +1,31 @@
 import { css, html, nothing } from "lit";
-import { customElement } from "lit/decorators.js";
-import { SORT_BY, type EasyEntitiesConfig } from "../config";
+import { customElement, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
+import { repeat } from "lit/directives/repeat.js";
+import { DEFAULT_CARD, SORT_BY, type EasyEntitiesConfig } from "../config";
+import { acceptsRowOptions } from "../engine/cards";
 import { attributeNames } from "../engine/suggest";
-import { domainName } from "../ha";
+import { cardName, domainName } from "../ha";
 import { domainOf } from "../registry";
 import type { CardConfig } from "../types";
 import "./card-chooser";
 import { EditorTab, field, form, iconButton, select, sharedStyles, type FormField } from "./shared";
 
+const SECONDARY_INFO = [
+  "entity-id",
+  "last-changed",
+  "last-updated",
+  "last-triggered",
+  "position",
+  "tilt-position",
+  "brightness",
+] as const;
+
 @customElement("eec-look-tab")
 export class LookTab extends EditorTab {
+  /** Type just added: its options start open. */
+  @state() private _added?: string;
+
   private _display(patch: NonNullable<EasyEntitiesConfig["display"]>): void {
     this.change({ display: { ...this.config.display, ...patch } });
   }
@@ -46,14 +62,17 @@ export class LookTab extends EditorTab {
         .param=${list ? config.display?.card_param || "entities" : "entity"}
         .sample=${list ? ids.slice(0, 3) : ids[0]}
         .card=${config.display?.card}
+        .fallback=${DEFAULT_CARD[mode]}
+        .hint=${!list && new Set(ids.map(domainOf)).size > 1 ? this.t("look.features_hint") : ""}
         .label=${this.t("look.default_card")}
-        .placeholder=${this.t(list ? "look.default_entities" : "look.default_tile")}
+        .placeholder=${this.t("look.default", { name: cardName(hass, DEFAULT_CARD[mode].type) })}
         @eec-card=${(ev: CustomEvent<CardConfig | undefined>) => this._display({ card: ev.detail })}
       ></eec-card-chooser>
       ${list
-        ? field(hass, { text: {} }, config.display?.card_param ?? "", this.t("look.card_param"), (card_param) =>
+        ? html`${this._renderRow(config.display?.card?.type ?? DEFAULT_CARD.list.type)}
+          ${field(hass, { text: {} }, config.display?.card_param ?? "", this.t("look.card_param"), (card_param) =>
             this._display({ card_param })
-          )
+          )}`
         : html`${this._renderByDomain(ids)}
           ${field(
             hass,
@@ -155,6 +174,27 @@ export class LookTab extends EditorTab {
     return form(this.hass, fields, data, labels, onChange);
   }
 
+  /** What each entity of the list shows and does. Home Assistant's card editor sets it one entity at a time. */
+  private _renderRow(type: string) {
+    if (!acceptsRowOptions(type)) return nothing;
+    const row = this.config.display?.row ?? {};
+    const actions = ["tap_action", "hold_action", "double_tap_action"] as const;
+    const fields: FormField[] = actions.map((name) => ({ name, selector: { ui_action: {} } }));
+    const labels: Record<string, string> = Object.fromEntries(actions.map((a) => [a, this.t(`look.${a}`)]));
+    if (type === "entities") {
+      const options = SECONDARY_INFO.map((value) => ({ value, label: this.t(`secondary.${value}`) }));
+      fields.unshift({ name: "secondary_info", selector: { select: { mode: "dropdown", options } } });
+      labels.secondary_info = this.t("look.secondary_info");
+    }
+    return html`<div class="box">
+      <p>${this.t("look.row")}</p>
+      ${this._form(fields, row, labels, (data) => {
+        const next = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== ""));
+        this._display({ row: next });
+      })}
+    </div>`;
+  }
+
   private _renderByDomain(ids: string[]) {
     const cards = this.config.display?.by_domain ?? {};
     const save = (domain: string, card?: CardConfig): void => {
@@ -163,8 +203,10 @@ export class LookTab extends EditorTab {
     };
     const free = [...new Set(ids.map(domainOf))].filter((d) => !(d in cards)).sort();
     return html`
-      ${Object.entries(cards).map(
-        ([domain, card]) => html`<div class="row">
+      ${repeat(
+        Object.entries(cards),
+        ([domain]) => domain,
+        ([domain, card]) => html`<div class="row type">
           <eec-card-chooser
             class="grow"
             .hass=${this.hass}
@@ -172,6 +214,7 @@ export class LookTab extends EditorTab {
             .card=${card}
             .sample=${ids.find((id) => domainOf(id) === domain) ??
             Object.keys(this.hass.states).find((id) => domainOf(id) === domain)}
+            .open=${this._added === domain}
             .label=${domainName(this.hass, domain)}
             .placeholder=${this.t("look.same_as_others")}
             @eec-card=${(ev: CustomEvent<CardConfig | undefined>) => save(domain, ev.detail)}
@@ -182,12 +225,16 @@ export class LookTab extends EditorTab {
       ${free.length
         ? html`<div class="row">
             <span class="grow">${this.t("look.by_type")}</span>
-            ${select(
+            ${keyed(free.join(), select(
               "",
               [["", this.t("look.add_type")], ...free.map((d): [string, string] => [d, domainName(this.hass, d)])],
               this.t("look.by_type"),
-              (domain) => domain && save(domain, { type: "tile" })
-            )}
+              (domain) => {
+                if (!domain) return;
+                this._added = domain;
+                save(domain, { ...(this.config.display?.card ?? DEFAULT_CARD.each) });
+              }
+            ))}
           </div>`
         : nothing}
     `;
@@ -202,6 +249,9 @@ export class LookTab extends EditorTab {
       }
       h3 {
         margin: 12px 0 0;
+      }
+      .type {
+        align-items: start;
       }
       .modes {
         display: grid;

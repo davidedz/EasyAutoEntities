@@ -1,7 +1,7 @@
-import { LitElement, css, html, nothing } from "lit";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { CARD_TYPE } from "../config";
-import { hasCardElementEditor } from "../ha";
+import { cardName, hasCardElementEditor } from "../ha";
 import { t } from "../localize";
 import type { CardConfig, Hass } from "../types";
 import { field, select, sharedStyles } from "./shared";
@@ -16,6 +16,8 @@ export class CardChooser extends LitElement {
   @property({ attribute: false }) public hass!: Hass;
   @property({ attribute: false }) public lovelace?: unknown;
   @property({ attribute: false }) public card?: CardConfig;
+  /** Card in use when none is chosen here: its options can be edited too, which makes it a choice. */
+  @property({ attribute: false }) public fallback?: CardConfig;
   @property() public kind: "entity" | "list" | "free" = "entity";
   /** Parameter filled by this card, hidden from the options being edited. */
   @property() public param = "entity";
@@ -23,8 +25,18 @@ export class CardChooser extends LitElement {
   @property({ attribute: false }) public sample?: unknown;
   @property() public label = "";
   @property() public placeholder = "";
+  @property() public hint = "";
+  /** The options are for this entity only, not an example of many. */
+  @property({ type: Boolean }) public single = false;
+  @property({ type: Boolean }) public open = false;
 
-  @state() private _open = false;
+  /** Kept still while the options are open: a new example would restart the editor under the user. */
+  @state() private _sample?: unknown;
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.get("kind") !== undefined) this.open = false;
+    if (!this.open || changed.has("open") || this._sample === undefined) this._sample = this.sample;
+  }
 
   private _emit(card?: CardConfig): void {
     this.dispatchEvent(new CustomEvent("eec-card", { detail: card }));
@@ -39,7 +51,7 @@ export class CardChooser extends LitElement {
       ["", this.placeholder],
       ...builtIn.map((type): [string, string] => [
         type,
-        this.hass.localize(`ui.panel.lovelace.editor.card.${type}.name`) || type,
+        cardName(this.hass, type),
       ]),
       ...custom.sort((a, b) => a[1].localeCompare(b[1])),
     ];
@@ -49,19 +61,20 @@ export class CardChooser extends LitElement {
   }
 
   protected render() {
+    const card = this.card ?? this.fallback;
     return html`
       <div class="row">
         <span class="grow">${this.label}</span>
         ${select(this.card?.type ?? "", this._options(), this.label, (type) =>
           this._emit(type ? { type } : undefined)
         )}
-        ${this.card
-          ? html`<button class="text" aria-expanded=${this._open} @click=${() => (this._open = !this._open)}>
-              ${t(this.hass, this._open ? "card_chooser.close" : "card_chooser.options")}
+        ${card
+          ? html`<button class="text" aria-expanded=${this.open} @click=${() => (this.open = !this.open)}>
+              ${t(this.hass, this.open ? "card_chooser.close" : "card_chooser.options")}
             </button>`
           : nothing}
       </div>
-      ${this.card && this._open ? html`<div class="box">${this._renderOptions(this.card)}</div>` : nothing}
+      ${card && this.open ? html`<div class="box">${this._renderOptions(card)}</div>` : nothing}
     `;
   }
 
@@ -76,8 +89,8 @@ export class CardChooser extends LitElement {
         if (value?.type) this._emit(value);
       });
     }
-    const value = this.kind === "free" ? card : { ...card, [this.param]: this.sample };
-    return html`${this.kind === "free" ? nothing : html`<p>${t(this.hass, "card_chooser.sample")}</p>`}
+    const value = this.kind === "free" ? card : { ...card, [this.param]: this._sample };
+    return html`${this.kind === "free" || this.single ? nothing : html`<p>${t(this.hass, "card_chooser.sample")} ${this.hint}</p>`}
     <hui-card-element-editor
       .hass=${this.hass}
       .lovelace=${this.lovelace}

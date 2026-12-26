@@ -154,6 +154,11 @@ describe("cards", () => {
     expect(
       cardForList(["light.a"], cfg({ display: { card: { type: "x", items: 1 }, card_param: "items" }, overrides: { "light.a": { name: "N" } } }))
     ).toEqual({ type: "x", items: [{ entity: "light.a", name: "N" }] });
+    const row = { tap_action: { action: "toggle" } };
+    expect(cardForList(["light.a"], cfg({ display: { row }, overrides: { "light.a": { name: "N" } } })).entities).toEqual([
+      { ...row, entity: "light.a", name: "N" },
+    ]);
+    expect(cardForList(["light.a"], cfg({ display: { row, card: { type: "logbook" } } })).entities).toEqual(["light.a"]);
     expect(cardForEntity("light.a", cfg({ display: { card: { type: "glance" } } }))).toEqual({ type: "glance", entities: ["light.a"] });
   });
 });

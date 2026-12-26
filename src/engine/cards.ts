@@ -13,15 +13,18 @@ const LIST_CARDS = new Set([
   "calendar",
 ]);
 
+/** Cards whose list accepts options for each entity. */
+export const acceptsRowOptions = (type: string): boolean =>
+  type === "entities" || type === "glance" || type.startsWith("custom:");
+
+/** Card used by an entity that has none of its own. */
+export const cardForDomain = (domain: string, config: EasyEntitiesConfig): CardConfig =>
+  config.display?.by_domain?.[domain] ?? config.display?.card ?? DEFAULT_CARD.each;
+
 /** Card for one entity: its own card first, then the one for its type, then the default. */
 export function cardForEntity(id: string, config: EasyEntitiesConfig): CardConfig {
   const override = config.overrides?.[id];
-  const base =
-    override?.card ??
-    config.display?.by_domain?.[domainOf(id)] ??
-    config.display?.card ??
-    DEFAULT_CARD.each;
-  const card: CardConfig = { ...base };
+  const card: CardConfig = { ...(override?.card ?? cardForDomain(domainOf(id), config)) };
   if (LIST_CARDS.has(card.type)) card.entities = [rowForEntity(id, config)];
   else {
     card.entity = id;
@@ -31,20 +34,27 @@ export function cardForEntity(id: string, config: EasyEntitiesConfig): CardConfi
   return card;
 }
 
-function rowForEntity(id: string, config: EasyEntitiesConfig): string | Record<string, string> {
+function rowForEntity(
+  id: string,
+  config: EasyEntitiesConfig,
+  options: Record<string, unknown> = {}
+): string | Record<string, unknown> {
   const override = config.overrides?.[id];
-  if (!override?.name && !override?.icon) return id;
+  if (!override?.name && !override?.icon && !Object.keys(options).length) return id;
   return {
+    ...options,
     entity: id,
-    ...(override.name && { name: override.name }),
-    ...(override.icon && { icon: override.icon }),
+    ...(override?.name && { name: override.name }),
+    ...(override?.icon && { icon: override.icon }),
   };
 }
 
 /** One card that shows all the given entities. */
 export function cardForList(ids: string[], config: EasyEntitiesConfig): CardConfig {
+  const card = config.display?.card ?? DEFAULT_CARD.list;
+  const options = acceptsRowOptions(card.type) ? (config.display?.row ?? undefined) : undefined;
   return {
-    ...(config.display?.card ?? DEFAULT_CARD.list),
-    [config.display?.card_param || "entities"]: ids.map((id) => rowForEntity(id, config)),
+    ...card,
+    [config.display?.card_param || "entities"]: ids.map((id) => rowForEntity(id, config, options)),
   };
 }

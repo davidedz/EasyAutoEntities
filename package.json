@@ -1,6 +1,6 @@
 {
   "name": "easy-entities-card",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Home Assistant dashboard card that finds, excludes and groups entities from the visual editor",
   "license": "MIT",
   "private": true,

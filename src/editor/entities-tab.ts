@@ -2,6 +2,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { GLOBAL_HIDE_LABEL, type Override, type Rule } from "../config";
+import { cardForDomain } from "../engine/cards";
 import type { ExcludeReason } from "../engine/evaluate";
 import { domainName } from "../ha";
 import { deviceName, fetchLabels, type EntityInfo } from "../registry";
@@ -133,7 +134,9 @@ export class EntitiesTab extends EditorTab {
             .hass=${this.hass}
             .lovelace=${this.lovelace}
             .card=${override.card}
+            .fallback=${cardForDomain(e.domain, this.config)}
             .sample=${e.id}
+            single
             .label=${this.t("entities.own_card")}
             .placeholder=${this.t("look.same_as_others")}
             @eec-card=${(ev: CustomEvent<CardConfig | undefined>) => this._override(e.id, { card: ev.detail })}

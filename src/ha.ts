@@ -45,6 +45,9 @@ export async function loadHaForm(): Promise<boolean> {
 export const hasCardElementEditor = (): boolean =>
   customElements.get("hui-card-element-editor") !== undefined;
 
+export const cardName = (hass: Hass, type: string): string =>
+  hass.localize(`ui.panel.lovelace.editor.card.${type}.name`) || type;
+
 /** Names of the entity types ("Light", "Switch") are translations loaded on demand. */
 export function loadDomainNames(hass: Hass): void {
   void (hass as any).loadBackendTranslation?.("title");
