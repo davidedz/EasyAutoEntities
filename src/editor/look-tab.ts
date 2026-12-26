@@ -4,12 +4,14 @@ import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
 import { DEFAULT_CARD, SORT_BY, type EasyEntitiesConfig } from "../config";
 import { acceptsRowOptions } from "../engine/cards";
-import { attributeNames } from "../engine/suggest";
+import { attributeNames, bestSample } from "../engine/suggest";
 import { cardName, domainName } from "../ha";
 import { domainOf } from "../registry";
 import type { CardConfig } from "../types";
 import "./card-chooser";
 import { EditorTab, field, form, iconButton, select, sharedStyles, type FormField } from "./shared";
+
+const ofDomain = (ids: string[], domain: string): string[] => ids.filter((id) => domainOf(id) === domain);
 
 const SECONDARY_INFO = [
   "entity-id",
@@ -60,10 +62,9 @@ export class LookTab extends EditorTab {
         .lovelace=${this.lovelace}
         .kind=${list ? "list" : "entity"}
         .param=${list ? config.display?.card_param || "entities" : "entity"}
-        .sample=${list ? ids.slice(0, 3) : ids[0]}
+        .sample=${list ? ids.slice(0, 3) : bestSample(ids, hass)}
         .card=${config.display?.card}
         .fallback=${DEFAULT_CARD[mode]}
-        .hint=${!list && new Set(ids.map(domainOf)).size > 1 ? this.t("look.features_hint") : ""}
         .label=${this.t("look.default_card")}
         .placeholder=${this.t("look.default", { name: cardName(hass, DEFAULT_CARD[mode].type) })}
         @eec-card=${(ev: CustomEvent<CardConfig | undefined>) => this._display({ card: ev.detail })}
@@ -212,8 +213,8 @@ export class LookTab extends EditorTab {
             .hass=${this.hass}
             .lovelace=${this.lovelace}
             .card=${card}
-            .sample=${ids.find((id) => domainOf(id) === domain) ??
-            Object.keys(this.hass.states).find((id) => domainOf(id) === domain)}
+            .sample=${bestSample(ofDomain(ids, domain), this.hass) ??
+            bestSample(ofDomain(Object.keys(this.hass.states), domain), this.hass)}
             .open=${this._added === domain}
             .label=${domainName(this.hass, domain)}
             .placeholder=${this.t("look.same_as_others")}

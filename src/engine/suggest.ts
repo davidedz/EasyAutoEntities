@@ -20,6 +20,19 @@ export function candidates(
 export const allEntities = (hass: Hass): EntityInfo[] =>
   Object.keys(hass.states).map((id) => resolveEntity(hass, id)!);
 
+/** The entity that can do the most, so that an editor showing it as an example offers every option. */
+export function bestSample(ids: string[], hass: Hass): string | undefined {
+  const score = (id: string): number => {
+    const { supported_color_modes: modes, supported_features } = hass.states[id]?.attributes ?? {};
+    const colors = Array.isArray(modes) ? modes.filter((mode) => mode !== "onoff").length : 0;
+    const flags = Number(supported_features ?? 0).toString(2).replace(/0/g, "").length;
+    return colors + flags;
+  };
+  let best = ids[0];
+  for (const id of ids) if (score(id) > score(best)) best = id;
+  return best;
+}
+
 export const attributeNames = (entities: EntityInfo[]): string[] =>
   unique(entities.flatMap((e) => Object.keys(e.state.attributes)));
 

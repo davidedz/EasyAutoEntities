@@ -25,3 +25,14 @@ template:
         attributes:
           battery_level: 88
           model: aqara
+  - light:
+      # First by name and not dimmable: the editor must still offer the brightness feature.
+      - name: Abat-jour solo acceso spento
+        unique_id: eec_light_onoff
+        state: "{{ is_state('input_boolean.scrivania', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target: { entity_id: input_boolean.scrivania }
+        turn_off:
+          action: input_boolean.turn_off
+          target: { entity_id: input_boolean.scrivania }

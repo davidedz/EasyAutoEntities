@@ -1,6 +1,7 @@
 import { DEFAULT_CARD, type EasyEntitiesConfig } from "../config";
 import { domainOf } from "../registry";
-import type { CardConfig } from "../types";
+import type { CardConfig, HassEntity } from "../types";
+import { withoutUnsupported } from "./features";
 
 /** Built-in cards that take a list in `entities` instead of a single `entity`. */
 const LIST_CARDS = new Set([
@@ -22,9 +23,10 @@ export const cardForDomain = (domain: string, config: EasyEntitiesConfig): CardC
   config.display?.by_domain?.[domain] ?? config.display?.card ?? DEFAULT_CARD.each;
 
 /** Card for one entity: its own card first, then the one for its type, then the default. */
-export function cardForEntity(id: string, config: EasyEntitiesConfig): CardConfig {
+export function cardForEntity(id: string, config: EasyEntitiesConfig, entity?: HassEntity): CardConfig {
   const override = config.overrides?.[id];
-  const card: CardConfig = { ...(override?.card ?? cardForDomain(domainOf(id), config)) };
+  const base = override?.card ?? cardForDomain(domainOf(id), config);
+  const card: CardConfig = { ...(entity ? withoutUnsupported(base, entity) : base) };
   if (LIST_CARDS.has(card.type)) card.entities = [rowForEntity(id, config)];
   else {
     card.entity = id;

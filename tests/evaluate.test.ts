@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { validateConfig, type EasyEntitiesConfig } from "../src/config";
 import { cardForEntity, cardForList } from "../src/engine/cards";
+import { supportsFeature } from "../src/engine/features";
+import { bestSample } from "../src/engine/suggest";
 import { evaluate } from "../src/engine/evaluate";
 import { Tracker } from "../src/engine/tracker";
 import { entity, makeHass } from "./helpers";
@@ -160,6 +162,53 @@ describe("cards", () => {
     ]);
     expect(cardForList(["light.a"], cfg({ display: { row, card: { type: "logbook" } } })).entities).toEqual(["light.a"]);
     expect(cardForEntity("light.a", cfg({ display: { card: { type: "glance" } } }))).toEqual({ type: "glance", entities: ["light.a"] });
+  });
+});
+
+describe("card features", () => {
+  const lamp = (modes?: string[], more = {}) =>
+    entity("light.x", "on", { ...(modes && { supported_color_modes: modes }), ...more });
+  const ok = (type: string, e = lamp()) => supportsFeature({ type }, e);
+  it("follows what a light can do", () => {
+    expect(ok("light-brightness", lamp(["onoff"]))).toBe(false);
+    expect(ok("light-brightness")).toBe(false);
+    for (const mode of ["brightness", "color_temp", "hs", "white"]) {
+      expect(ok("light-brightness", lamp([mode]))).toBe(true);
+    }
+    expect(ok("light-color-temp", lamp(["hs"]))).toBe(false);
+    expect(ok("light-color", lamp(["color_temp"]))).toBe(false);
+    expect(ok("light-color-favorites", lamp(["color_temp"]))).toBe(true);
+    expect(ok("light-effect", lamp(["hs"], { supported_features: 4 }))).toBe(false);
+    expect(ok("light-effect", lamp(["hs"], { supported_features: 4, effect_list: ["a"] }))).toBe(true);
+  });
+  it("checks the entity type and its flags", () => {
+    expect(ok("light-brightness", entity("switch.x", "on", { supported_color_modes: ["hs"] }))).toBe(false);
+    expect(ok("toggle", entity("switch.x", "on"))).toBe(true);
+    expect(ok("cover-position", entity("cover.x", "open", { supported_features: 3 }))).toBe(false);
+    expect(ok("cover-position", entity("cover.x", "open", { supported_features: 7 }))).toBe(true);
+  });
+  it("keeps the features it does not know", () => {
+    expect(ok("custom:thing")).toBe(true);
+    expect(ok("constructor")).toBe(true);
+    expect(supportsFeature("text", lamp())).toBe(true);
+  });
+  it("drops them from the card and leaves the configuration alone", () => {
+    const c = cfg({ display: { card: { type: "tile", features: [{ type: "light-brightness" }, { type: "toggle" }] } } });
+    const before = JSON.stringify(c);
+    expect(cardForEntity("light.x", c, lamp(["onoff"])).features).toEqual([{ type: "toggle" }]);
+    expect(cardForEntity("light.x", c, lamp(["hs"])).features).toHaveLength(2);
+    expect(cardForEntity("lock.x", c, entity("lock.x", "locked"))).toEqual({ type: "tile", entity: "lock.x" });
+    expect(JSON.stringify(c)).toBe(before);
+  });
+  it("picks the most capable entity as the example", () => {
+    const h = makeHass([
+      entity("light.a", "on", { supported_color_modes: ["onoff"] }),
+      entity("light.b", "on", { supported_color_modes: ["brightness"] }),
+      entity("light.c", "on", { supported_color_modes: ["brightness"] }),
+    ]);
+    expect(bestSample(["light.a", "light.b", "light.c"], h)).toBe("light.b");
+    expect(bestSample(["light.a"], h)).toBe("light.a");
+    expect(bestSample([], h)).toBeUndefined();
   });
 });
 

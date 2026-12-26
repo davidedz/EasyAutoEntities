@@ -310,7 +310,7 @@ export class EasyEntitiesCard extends LitElement {
         (id) => id,
         (id) => html`<eec-child-card
           .hass=${this.hass}
-          .config=${cardForEntity(id, config)}
+          .config=${cardForEntity(id, config, this.hass!.states[id])}
           .preview=${this.preview}
         ></eec-child-card>`
       )}

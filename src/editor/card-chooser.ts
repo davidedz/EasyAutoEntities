@@ -25,7 +25,6 @@ export class CardChooser extends LitElement {
   @property({ attribute: false }) public sample?: unknown;
   @property() public label = "";
   @property() public placeholder = "";
-  @property() public hint = "";
   /** The options are for this entity only, not an example of many. */
   @property({ type: Boolean }) public single = false;
   @property({ type: Boolean }) public open = false;
@@ -78,6 +77,14 @@ export class CardChooser extends LitElement {
     `;
   }
 
+  /** Another entity picked in the editor becomes the example. It is never saved. */
+  private _keepSample(next: CardConfig): void {
+    const picked = next[this.param];
+    if (this.kind !== "entity" || picked === this._sample) return;
+    if (picked && !this.single) this._sample = picked;
+    else this.requestUpdate();
+  }
+
   private _strip(card: CardConfig): CardConfig {
     const { [this.param]: _filled, ...rest } = card;
     return rest as CardConfig;
@@ -90,7 +97,7 @@ export class CardChooser extends LitElement {
       });
     }
     const value = this.kind === "free" ? card : { ...card, [this.param]: this._sample };
-    return html`${this.kind === "free" || this.single ? nothing : html`<p>${t(this.hass, "card_chooser.sample")} ${this.hint}</p>`}
+    return html`${this.kind === "free" || this.single ? nothing : html`<p>${t(this.hass, "card_chooser.sample")}</p>`}
     <hui-card-element-editor
       .hass=${this.hass}
       .lovelace=${this.lovelace}
@@ -99,6 +106,7 @@ export class CardChooser extends LitElement {
         ev.stopPropagation();
         const next = ev.detail.config as CardConfig | undefined;
         if (!next?.type || ev.detail.error) return;
+        this._keepSample(next);
         const result = this.kind === "free" ? next : this._strip(next);
         if (JSON.stringify(result) !== JSON.stringify(card)) this._emit(result);
       }}
